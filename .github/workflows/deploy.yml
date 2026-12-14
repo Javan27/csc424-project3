@@ -1,0 +1,57 @@
+name: Build and Deploy
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push images
+        env:
+          USER: ${{ secrets.DOCKERHUB_USERNAME }}
+        run: |
+          SHORT_SHA=$(git rev-parse --short HEAD)
+
+          docker build -t $USER/frontend:latest -t $USER/frontend:$SHORT_SHA ./frontend
+          docker push $USER/frontend:latest
+          docker push $USER/frontend:$SHORT_SHA
+
+          docker build -t $USER/dotnet-api:latest -t $USER/dotnet-api:$SHORT_SHA ./dotnet-api
+          docker push $USER/dotnet-api:latest
+          docker push $USER/dotnet-api:$SHORT_SHA
+
+          docker build -t $USER/go-api:latest -t $USER/go-api:$SHORT_SHA ./go-api
+          docker push $USER/go-api:latest
+          docker push $USER/go-api:$SHORT_SHA
+
+          docker build -t $USER/nginx:latest -t $USER/nginx:$SHORT_SHA ./nginx
+          docker push $USER/nginx:latest
+          docker push $USER/nginx:$SHORT_SHA
+
+  deploy:
+    needs: build-and-push
+    runs-on: self-hosted
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Redeploy stack
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+        run: |
+          docker compose pull
+          docker compose up -d
